@@ -92,10 +92,10 @@ PSG.Player = class {
 	sound(no, tone, note, volume) {
 		this.load(no, tone);
 		if (tone === PSG.NOISE) {
-			this.write(no, 7, 0x80 | Math.max(1, Math.min(31, note - 44)));
+			this.write(no, 7, PSG.noise(note));
 		}
 		else {
-			const freq = Math.min(0xfff, PSG.frequency(note));
+			const freq = PSG.frequency(note);
 			this.write(no, 2, freq & 0xff);
 			this.write(no, 3, freq >> 8);
 		}
@@ -299,7 +299,17 @@ PSG.Player = class {
 // Return	: レジスタの値
 //--------------------------------------------------------------------------------------------------
 PSG.frequency = function (note) {
-	return Math.round(PSG_CLOCK / 2 / (32 * 440 * Math.pow(2, (note - 69) / 12)));
+	return Math.min(0xfff, Math.round(PSG_CLOCK / 2 / (32 * 440 * Math.pow(2, (note - 69) / 12))));
+};
+
+//--------------------------------------------------------------------------------------------------
+// PSG.noise
+// Desc		: 音の高さを、ノイズの細かさに読み替える
+// Param	: 音の高さ
+// Return	: ノイズのレジスタの値
+//--------------------------------------------------------------------------------------------------
+PSG.noise = function (note) {
+	return 0x80 | Math.max(1, Math.min(31, note - 44));
 };
 
 //--------------------------------------------------------------------------------------------------

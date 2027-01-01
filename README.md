@@ -17,7 +17,7 @@ On this machine, the PSG shares the sound hardware with CD audio: it is one or t
 
 The sound is made by **the PSG core of [huz-c62emu](https://github.com/nekonekotaiyaki/huz-c62emu) itself**, compiled to WebAssembly without changes, so it sounds the same as the emulator.
 
-Exporting data for games, and the driver to play it, are not ready yet.
+It also writes compact data for games (`.psg`). An example driver that plays it is in `samples/psg/` of [huz-c62sdk](https://github.com/nekonekotaiyaki/huz-c62sdk). The format is described in [README_jp.md](README_jp.md).
 
 The user interface is in Japanese. See [README_jp.md](README_jp.md) for how to write MML.
 

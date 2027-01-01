@@ -17,6 +17,7 @@
 	<button id="new">新規</button>
 	<button id="open">開く</button>
 	<button id="save">保存</button>
+	<button id="game" title="ゲームで鳴らすためのデータ（.psg）">ゲーム用に書く</button>
 	<label>見本 <select id="sample"></select></label>
 	<span class="gap"></span>
 	<canvas id="scope" width="220" height="40" title="いま出ている音の形"></canvas>
@@ -102,7 +103,7 @@
 		<tr><th>y7,140</th><td>音源のレジスタに直接書く</td></tr>
 		<tr><th>;</th><td>ここから行の終わりまで、メモ</td></tr>
 	</table>
-	<p>GMAKER PLUS の MMC と同じ書き方です。<code>&amp;</code> だけは、MMC にはありません。</p>
+	<p>GMAKER PLUS の MMC の書き方をもとにしています。</p>
 	<button id="manual-close">閉じる</button>
 </dialog>
 <script src="js/psg.js"></script>
@@ -112,6 +113,7 @@
 <script src="js/song.js"></script>
 <script src="js/core.js"></script>
 <script src="js/player.js"></script>
+<script src="js/encode.js"></script>
 <script src="js/sample.js"></script>
 <script src="js/view_roll.js"></script>
 <script src="js/main.js"></script>
