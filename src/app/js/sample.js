@@ -5,7 +5,37 @@
 'use strict';
 
 PSG.samples = {
-	'メヌエット（ペツォールト）': `;@wave 8 = 16,21,26,29,31,30,27,23,20,19,20,22,24,24,22,19,15,11,8,7,8,11,13,13,11,8,5,2,1,2,6,11
+	'メヌエット（ロール）': `;@roll 0,1,2,3,4,5
+;@song beats=3 bars=16
+;@wave 8 = 16,21,26,29,31,30,27,23,20,19,20,22,24,24,22,19,15,11,8,7,8,11,13,13,11,8,5,2,1,2,6,11
+0 T132 V12 @1 v27 q7 l8
+0 o5 d4<gab>c d4<g4g4 >e4cdef+ g4<g4g4
+0 o5 c4dc<ba b4>c<bag f+4gabg a2.
+0 o5 d4<gab>c d4<g4g4 >e4cdef+ g4<g4g4
+0 o5 c4dc<ba b4>c<bag a4bagf+ g2. z
+1 ; トラック0 と同じ譜面を、16分音符だけ遅らせて小さく鳴らす（やまびこ）
+1 r16 @1 v19 q7 l8
+1 o5 d4<gab>c d4<g4g4 >e4cdef+ g4<g4g4
+1 o5 c4dc<ba b4>c<bag f+4gabg a2.
+1 o5 d4<gab>c d4<g4g4 >e4cdef+ g4<g4g4
+1 o5 c4dc<ba b4>c<bag a4bagf+ g2r8. z
+2 @3 v31 q7 l4
+2 o3 g2a b2. >c2. <b2.
+2 o3 a2. g2. >d<bg >d<d8>c8<b8a8
+2 o3 b2a gbg >c2. <b>c8<b8a8g8
+2 o3 a2f+ g2b >cd<d g2<g z
+3 ; 和音を足す。自作の音色 8
+3 @8 v21 q6 l4
+3 o4 rdd rdd ree rdd
+3 o4 rcc r<bb> rdd rdd
+3 o4 rdd rdd ree rdd
+3 o4 rcc r<bb> rcc <b2. z
+4 ; 太鼓のかわりのノイズ
+4 @6 v22 q1 l4
+4 o5 v22c<v17gg> v22c<v17gg> v22c<v17gg> v22c<v17g8g8g>
+4 o5 v22c<v17gg> v22c<v17gg> v22c<v17gg> v22c<v17g8g8g> z
+`,
+	'メヌエット（MML）': `;@wave 8 = 16,21,26,29,31,30,27,23,20,19,20,22,24,24,22,19,15,11,8,7,8,11,13,13,11,8,5,2,1,2,6,11
 0 T132 V12 @1 v27 q7 l8
 0 o5 d4<gab>c d4<g4g4 >e4cdef+ g4<g4g4
 0 o5 c4dc<ba b4>c<bag f+4gabg a2.

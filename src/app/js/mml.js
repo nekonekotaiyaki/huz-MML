@@ -6,6 +6,7 @@
 
 PSG.QUARTER = 192;			// 四分音符の細かさ
 PSG.NUM_TRACKS = 6;
+PSG.MAX_BARS = 400;
 
 //--------------------------------------------------------------------------------------------------
 // PSG.parseMml
@@ -24,6 +25,7 @@ PSG.parseMml = function (text, track) {
 	let length = 4;
 	let quant = 8;
 	let tone = -1;
+	let volume = 31;
 	let loop = false;
 
 	const fail = (from, message) => errors.push({ pos: from, end: Math.max(pos, from + 1), message });
@@ -95,12 +97,24 @@ PSG.parseMml = function (text, track) {
 				note += (text[pos] === '-') ? -1 : 1;
 				pos++;
 			}
-			const steps = duration(from);
+			let steps = duration(from);
+			while (text[pos] === '&') {
+				const tie = text.slice(pos).match(/^&\s*([a-gA-G])([+#-]*)/);
+				const shift = tie ? [...tie[2]].reduce((n, x) => n + ((x === '-') ? -1 : 1), 0) : 0;
+				if (!tie || 12 + octave * 12 + semitones[tie[1].toLowerCase()] + shift !== note) {
+					pos++;
+					fail(pos - 1, '& のあとには、同じ高さの音を書きます');
+					break;
+				}
+				pos += tie[0].length;
+				steps += duration(from);
+			}
 			if (tone === -1) {
 				tone = 0;
 				add(time, 'tone', 0, from);
 			}
 			add(time, 'on', note, from);
+			Object.assign(events[events.length - 1], { len: Math.round(time + steps) - Math.round(time), quant, tone, volume });
 			add(time + steps * quant / 8, 'off', note, from);
 			time += steps;
 			continue;
@@ -146,6 +160,7 @@ PSG.parseMml = function (text, track) {
 			}
 			if (n !== null) {
 				add(time, (raw === 'V') ? 'main' : 'volume', n, from);
+				volume = (raw === 'V') ? volume : n;
 			}
 			break;
 		case '@':
@@ -198,16 +213,19 @@ PSG.parseMml = function (text, track) {
 
 //--------------------------------------------------------------------------------------------------
 // PSG.readFile
-// Desc		: ファイルの文字を、トラックごとの MML と自作の音色に分ける。自作の音色は、MMC ではただのコメントに見える行に入っている
+// Desc		: ファイルの文字を、トラックごとの MML などに分ける。;@ で始まる行は、MMC ではただのメモに見える
 // Param	: ファイルの中身
-// Return	: 6トラック分の文字列。自作の音色は PSG.tones に入る
+// Return	: tracks（6トラック分の文字列）、roll（ロールのトラックの番号）、beats（1小節の拍）、bars（小節の数。なければ 0）。自作の音色は PSG.tones に入る
 //--------------------------------------------------------------------------------------------------
 PSG.readFile = function (text) {
 	const tracks = [[], [], [], [], [], []];
+	const file = { tracks: null, roll: [], beats: 4, bars: 0 };
 	let notes = [];
 	PSG.resetOwn();
 	for (const line of text.replace(/\r/g, '').split('\n')) {
 		const wave = line.match(/^;@wave\s+(\d+)\s*=\s*([\d,\s]+)$/);
+		const roll = line.match(/^;@roll\s+([0-5](?:\s*,\s*[0-5])*)\s*$/);
+		const song = line.match(/^;@song\s+beats=(\d+)\s+bars=(\d+)\s*$/);
 		const body = line.match(/^\s*([0-5])[ \t]?(.*)$/);
 		if (wave) {
 			const no = parseInt(wave[1], 10);
@@ -215,6 +233,13 @@ PSG.readFile = function (text) {
 			if (no >= PSG.FIRST_OWN && no < PSG.NUM_TONES && points.length === 32 && points.every((x) => x >= 0 && x <= 31)) {
 				PSG.tones[no].wave = points;
 			}
+		}
+		else if (roll) {
+			file.roll = roll[1].split(',').map(Number);
+		}
+		else if (song) {
+			file.beats = Math.max(1, Math.min(16, parseInt(song[1], 10)));
+			file.bars = Math.min(PSG.MAX_BARS, parseInt(song[2], 10));
 		}
 		else if (body) {
 			tracks[body[1]].push(...notes, body[2]);
@@ -224,16 +249,17 @@ PSG.readFile = function (text) {
 			notes.push(';' + line.replace(/^\s*[;\/#]/, ''));
 		}
 	}
-	return tracks.map((lines) => lines.join('\n'));
+	file.tracks = tracks.map((lines) => lines.join('\n'));
+	return file;
 };
 
 //--------------------------------------------------------------------------------------------------
 // PSG.writeFile
-// Desc		: ファイルの文字にする。MMC でも読める形
-// Param	: 6トラック分の文字列
+// Desc		: ファイルの文字にする
+// Param	: readFile が返すものと同じ形
 // Return	: ファイルの中身
 //--------------------------------------------------------------------------------------------------
-PSG.writeFile = function (tracks) {
+PSG.writeFile = function (file) {
 	const lines = [];
 	const flat = PSG.tones[5].wave.join();
 	for (let i = PSG.FIRST_OWN; i < PSG.NUM_TONES; i++) {
@@ -241,7 +267,11 @@ PSG.writeFile = function (tracks) {
 			lines.push(';@wave ' + i + ' = ' + PSG.tones[i].wave.join());
 		}
 	}
-	tracks.forEach((text, no) => {
+	if (file.roll.length) {
+		lines.push(';@roll ' + file.roll.join());
+		lines.push(';@song beats=' + file.beats + ' bars=' + file.bars);
+	}
+	file.tracks.forEach((text, no) => {
 		if (text.trim() === '') {
 			return;
 		}

@@ -8,6 +8,9 @@
 <body>
 <header>
 	<h1>MML</h1>
+	<button id="to-roll">ロール <kbd>F5</kbd></button>
+	<button id="to-mml">MML <kbd>F6</kbd></button>
+	<span class="space"></span>
 	<button id="play">▶ 再生 <kbd>Ctrl+Enter</kbd></button>
 	<button id="top">最初から</button>
 	<span class="space"></span>
@@ -23,31 +26,62 @@
 <main>
 	<section id="song">
 		<canvas id="roll" title="クリックしたところから鳴らす"></canvas>
-		<div id="tracks"></div>
+		<div class="bar roll-only" id="settings">
+			<label>テンポ <input id="tempo" type="number" min="30" max="300"></label>
+			<label>全体の音量 <input id="main" type="number" min="0" max="15"></label>
+			<label>小節 <input id="bars" type="number" min="1" max="400"></label>
+			<label>1小節 <input id="beats" type="number" min="1" max="16"> 拍</label>
+			<label><input id="loop" type="checkbox"> くり返す</label>
+			<span class="gap"></span>
+			<label>マス目 <select id="grid">
+				<option value="192">4分音符</option>
+				<option value="96" selected>8分音符</option>
+				<option value="48">16分音符</option>
+				<option value="24">32分音符</option>
+				<option value="64">3連の8分</option>
+				<option value="32">3連の16分</option>
+			</select></label>
+			<button id="zoom-out" title="横をせまく（Ctrl + ホイール）">－</button><button id="zoom-in" title="横を広く（Ctrl + ホイール）">＋</button>
+		</div>
+		<div id="work">
+			<div id="tracks"></div>
+			<div id="roll-frame" class="roll-only">
+				<div id="roll-box"><div id="roll-space"><canvas id="roll-view"></canvas></div></div>
+				<div id="roll-cover" hidden>
+					<span id="roll-cover-text"></span>
+					<button id="roll-open-mml">MML で開く</button>
+					<button id="roll-convert">ロールに変える</button>
+				</div>
+			</div>
+		</div>
+		<div id="hint" class="roll-only" data-normal="クリック：置く（引っぱると長くなる）　音符をつかむ：動かす　右端：長さ　右クリック：消す　Shift + ドラッグ：まとめて選ぶ　Ctrl + Z：取り消す"></div>
 	</section>
 	<aside>
-		<div class="bar"><b>音色</b><span id="tone-name"></span><span class="gap"></span><button id="put-tone" title="選んでいるトラックの、カーソルの位置に音色の番号を入れる">トラックに入れる</button></div>
+		<div class="bar"><b>音色</b><span id="tone-name"></span><span class="gap"></span><button id="put-tone"></button></div>
 		<div id="tones"></div>
-		<canvas id="wave" width="320" height="256"></canvas>
+		<div class="bar roll-only" id="note-tools">
+			<label>強さ <input id="volume" type="range" min="0" max="31" value="27"> <span id="volume-value">27</span></label>
+			<label>切り方 <select id="quant">
+				<option value="8">つなげる</option>
+				<option value="7" selected>ふつう</option>
+				<option value="6">少し短く</option>
+				<option value="4">半分</option>
+				<option value="2">短く</option>
+				<option value="1">とても短く</option>
+				<option value="5" hidden>5/8</option>
+				<option value="3" hidden>3/8</option>
+			</select></label>
+		</div>
+		<canvas id="wave" width="320" height="224"></canvas>
 		<div class="bar" id="wave-tools">
-			<span class="dim">ここから描く</span>
 			<button data-shape="0">矩形</button><button data-shape="3">三角</button><button data-shape="4">のこ</button><button data-shape="5">正弦</button>
 			<button id="smooth">なめらかに</button>
 		</div>
 		<p id="wave-note" class="dim"></p>
 	</aside>
 </main>
-<footer>
-	<div class="bar">
-		<b>鍵盤</b>
-		<span id="lengths"></span>
-		<button id="dot" title="1.5倍の長さ">付点</button>
-		<button id="rest">休符</button>
-		<button id="back">1つ消す</button>
-		<label><input id="typing" type="checkbox" checked> 弾いた音をトラックに書き込む</label>
-		<span class="gap"></span>
-		<span class="dim">パソコンのキーでも弾けます（Z X C V … ／ Q W E R …）</span>
-	</div>
+<footer class="mml-only">
+	<div class="bar"><b>鍵盤</b><span class="dim">音を確かめるだけで、書き込みはしません。文字の欄の外なら、パソコンのキー（Z X C V … ／ Q W E R …）でも弾けます</span></div>
 	<div id="piano"></div>
 </footer>
 <dialog id="manual">
@@ -55,6 +89,7 @@
 	<table>
 		<tr><th>c d e f g a b</th><td>ドレミファソラシ。うしろに <code>+</code> で半音上、<code>-</code> で半音下</td></tr>
 		<tr><th>c4　c8　c4.</th><td>数字は長さ。4 が四分音符、8 が八分音符。点を付けると1.5倍</td></tr>
+		<tr><th>c4&amp;c16</th><td>同じ音をつないで、1つの長い音にする</td></tr>
 		<tr><th>r4</th><td>休符</td></tr>
 		<tr><th>o4　&lt;　&gt;</th><td>オクターブ（1～8）。<code>&lt;</code> で1つ下、<code>&gt;</code> で1つ上</td></tr>
 		<tr><th>l8</th><td>長さを省いたときの長さ。最初は 4</td></tr>
@@ -67,15 +102,18 @@
 		<tr><th>y7,140</th><td>音源のレジスタに直接書く</td></tr>
 		<tr><th>;</th><td>ここから行の終わりまで、メモ</td></tr>
 	</table>
-	<p>GMAKER PLUS の MMC と同じ書き方です。MMC が読める範囲だけで作ってあります。</p>
+	<p>GMAKER PLUS の MMC と同じ書き方です。<code>&amp;</code> だけは、MMC にはありません。</p>
 	<button id="manual-close">閉じる</button>
 </dialog>
 <script src="js/psg.js"></script>
 <script src="js/wave.js"></script>
 <script src="js/mml.js"></script>
+<script src="js/notes.js"></script>
+<script src="js/song.js"></script>
 <script src="js/core.js"></script>
 <script src="js/player.js"></script>
 <script src="js/sample.js"></script>
+<script src="js/view_roll.js"></script>
 <script src="js/main.js"></script>
 </body>
 </html>
