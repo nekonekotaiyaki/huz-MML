@@ -46,7 +46,8 @@ button.on { background: var(--gold); border-color: var(--gold); color: #1b1605; 
 kbd { padding: 0 4px; border: 1px solid currentColor; border-radius: 3px; font: 11px/1.4 Consolas, monospace; opacity: 0.65; }
 input[type="checkbox"] { vertical-align: -2px; accent-color: var(--gold); }
 canvas { display: block; }
-header label { white-space: nowrap; }
+header label { flex: none; white-space: nowrap; }
+header > button { flex: none; }
 #sample { width: 130px; }
 #play { min-width: 148px; }
 input[type="number"] { width: 58px; padding: 3px 4px; border: 1px solid var(--line); border-radius: 4px; background: var(--raise); color: var(--text); font: inherit; }
@@ -72,7 +73,7 @@ body[data-screen="roll"] .body { display: none; }
 .track.roll .cover { display: block; }
 .track.roll .text, .track.roll .under { display: none; }
 .chip { padding: 0 4px; border: 1px solid var(--line); border-radius: 3px; font-size: 10px; color: var(--dim); }
-#scope { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; }
+#scope { flex: 0 1 220px; min-width: 60px; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; }
 .bar { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; min-height: 30px; }
 .bar b { margin-right: 4px; color: var(--gold); }
 
