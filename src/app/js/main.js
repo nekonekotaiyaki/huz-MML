@@ -10,15 +10,15 @@ const COLORS = ['#ffd35a', '#7fd0ff', '#8be38b', '#ff9fb8', '#c5a5ff', '#ffab66'
 const KEEP = 'huz-mml-song';			// 書きかけを、ブラウザに残しておく名前
 const $ = (id) => document.getElementById(id);
 
-const gTracks = [];				// { text, under, lamp, length, error, parsed, shown }
+const song = PSG.song;
+const gTracks = [];				// 画面の部品。{ box, text, under, lamp, length, error, chip, shown }。中身は song.tracks
+let gScreen = 'roll';			// 'roll' か 'mml'
 let gPlayer = null;
 let gAudio = null;
 let gNode = null;
 let gScope = new Float32Array(1024);
 let gNow = 0;					// 選んでいるトラック
 let gTone = 0;					// 選んでいる音色
-let gLength = 4;
-let gDot = false;
 let gPressed = null;			// 弾いている { no, note }
 let gTimer = 0;
 
@@ -46,16 +46,6 @@ async function ready() {
 }
 
 //--------------------------------------------------------------------------------------------------
-// songSteps
-// Desc		: 曲の長さ。一番長いトラックに合わせる
-// Param	: なし
-// Return	: 長さ
-//--------------------------------------------------------------------------------------------------
-function songSteps() {
-	return Math.max(PSG.QUARTER, ...gTracks.map((t) => t.parsed.steps));
-}
-
-//--------------------------------------------------------------------------------------------------
 // play
 // Desc		: 曲を鳴らす
 // Param	: 始める位置
@@ -63,7 +53,7 @@ function songSteps() {
 //--------------------------------------------------------------------------------------------------
 async function play(from) {
 	await ready();
-	gPlayer.play(gTracks.map((t) => t.parsed), from);
+	gPlayer.play(song.tracks.map((t) => t.parsed), from);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -82,20 +72,74 @@ function toggle() {
 }
 
 //--------------------------------------------------------------------------------------------------
-// compile
-// Desc		: トラックを読み直して、長さと間違いを出す
+// message
+// Desc		: 下の行に、知らせを出す。何も渡さなければ、操作の説明に戻す
+// Param	: 文字
+// Return	: なし
+//--------------------------------------------------------------------------------------------------
+function message(text) {
+	$('hint').textContent = text || $('hint').dataset.normal;
+	$('hint').classList.toggle('warn', !!text);
+}
+
+//--------------------------------------------------------------------------------------------------
+// showTrack
+// Desc		: トラック1つの、見出しと欄を今の中身に合わせる
 // Param	: トラック番号
 // Return	: なし
 //--------------------------------------------------------------------------------------------------
-function compile(no) {
+function showTrack(no) {
 	const t = gTracks[no];
-	t.parsed = PSG.parseMml(t.text.value, no);
+	const data = song.tracks[no];
+	const roll = (data.kind === 'roll');
 	t.shown = undefined;
-	const beats = t.parsed.steps / PSG.QUARTER;
-	t.length.textContent = t.parsed.steps ? (Math.round(beats * 100) / 100) + ' 拍' + (t.parsed.loop ? ' くり返し' : '') : '';
-	const e = t.parsed.errors[0];
+	t.box.classList.toggle('roll', roll);
+	t.chip.textContent = roll ? 'ロール' : 'MML';
+	const beats = data.parsed.steps / PSG.QUARTER;
+	t.length.textContent = roll ? (data.notes.length ? data.notes.length + ' 音' : 'からっぽ')
+		: data.parsed.steps ? (Math.round(beats * 100) / 100) + ' 拍' + (data.parsed.loop ? ' ↻' : '') : 'からっぽ';
+	if (!roll && t.text.value !== data.text) {
+		t.text.value = data.text;
+	}
+	// 何も置いていなければ、どちらで作るかは自由
+	const empty = (data.notes.length === 0);
+	t.box.classList.toggle('empty', empty);
+	t.convert.textContent = empty ? 'ここに MML を書く' : 'MML に変える';
+	const e = roll ? null : data.parsed.errors[0];
 	t.error.hidden = !e;
-	t.error.textContent = e ? t.text.value.slice(e.pos, e.end).trim() + '　→　' + e.message : '';
+	t.error.textContent = e ? data.text.slice(e.pos, e.end).trim() + '　→　' + e.message : '';
+}
+
+//--------------------------------------------------------------------------------------------------
+// showSong
+// Desc		: ロールの上の、曲の設定を合わせる。MML のトラックが決めているものは、変えられなくする
+// Param	: なし
+// Return	: なし
+//--------------------------------------------------------------------------------------------------
+function showSong() {
+	const show = (id, type, value) => {
+		const fixed = song.fromMml(type);
+		$(id).disabled = (fixed !== null);
+		$(id).title = (fixed !== null) ? 'MML のトラックで決められています' : '';
+		if (document.activeElement !== $(id)) {
+			$(id).value = (fixed !== null) ? fixed : value;
+		}
+	};
+	show('tempo', 'tempo', song.tempo);
+	show('main', 'main', song.main);
+	for (const id of ['beats', 'bars']) {
+		if (document.activeElement !== $(id)) {
+			$(id).value = song[id];
+		}
+	}
+	$('loop').checked = song.loop;
+	const kind = song.tracks[gNow].kind;
+	$('roll-cover').hidden = (kind === 'roll');
+	const empty = (song.tracks[gNow].text.trim() === '');
+	$('roll-cover-text').textContent = 'トラック ' + gNow + (empty ? ' は、まだからっぽです' : ' は MML で書いてあります');
+	$('roll-convert').textContent = empty ? 'ロールで作る' : 'ロールに変える';
+	$('put-tone').textContent = (gScreen === 'roll') ? '選んだ音符に付ける' : 'カーソルに入れる';
+	$('put-tone').disabled = (kind !== gScreen);
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -105,17 +149,21 @@ function compile(no) {
 // Return	: なし
 //--------------------------------------------------------------------------------------------------
 function changed() {
+	song.compile();
+	gTracks.forEach((t, i) => showTrack(i));
+	showSong();
 	drawRoll();
+	PSG.viewRoll.draw();
 	clearTimeout(gTimer);
 	gTimer = setTimeout(() => {
 		try {
-			localStorage.setItem(KEEP, PSG.writeFile(gTracks.map((t) => t.text.value)));
+			localStorage.setItem(KEEP, song.save());
 		}
 		catch (e) {
 			// 残せないブラウザでは、残さないだけ
 		}
 		if (gPlayer.playing) {
-			gPlayer.play(gTracks.map((t) => t.parsed), gPlayer.step);
+			gPlayer.play(song.tracks.map((t) => t.parsed), gPlayer.step);
 		}
 	}, 250);
 }
@@ -128,21 +176,46 @@ function changed() {
 //--------------------------------------------------------------------------------------------------
 function setSong(text) {
 	gPlayer.stop();
-	PSG.readFile(text).forEach((mml, i) => {
-		gTracks[i].text.value = mml;
-		gTracks[i].text.scrollTop = 0;
-		compile(i);
-	});
+	song.load(text);
+	PSG.viewRoll.selected = [];
 	for (let i = PSG.FIRST_OWN; i < PSG.NUM_TONES; i++) {
 		gPlayer.refresh(i);
 	}
+	gTracks.forEach((t, i) => {
+		t.text.value = song.tracks[i].text;
+		t.text.scrollTop = 0;
+	});
+	select(0);
+	setScreen(song.tracks.some((t) => t.kind === 'roll') ? 'roll' : 'mml');
 	drawTones();
 	changed();
+	PSG.viewRoll.layout();
+	PSG.viewRoll.center();
+}
+
+//--------------------------------------------------------------------------------------------------
+// setScreen
+// Desc		: ロールと MML の画面を切り替える
+// Param	: 'roll' か 'mml'
+// Return	: なし
+//--------------------------------------------------------------------------------------------------
+function setScreen(name) {
+	gScreen = name;
+	document.body.dataset.screen = name;
+	$('to-roll').classList.toggle('on', name === 'roll');
+	$('to-mml').classList.toggle('on', name === 'mml');
+	release();
+	message('');
+	showSong();
+	drawRoll();
+	if (name === 'roll') {
+		PSG.viewRoll.layout();
+	}
 }
 
 //--------------------------------------------------------------------------------------------------
 // insert
-// Desc		: 選んでいるトラックの、カーソルの位置に入れる。Ctrl+Z で戻せる入れ方をする
+// Desc		: 選んでいる MML のトラックの、カーソルの位置に入れる。Ctrl+Z で戻せる入れ方をする
 // Param	: 入れる文字
 // Return	: なし
 //--------------------------------------------------------------------------------------------------
@@ -156,64 +229,215 @@ function insert(mml) {
 }
 
 //--------------------------------------------------------------------------------------------------
-// lengthMml
-// Desc		: 選んでいる長さを文字にする。L と同じなら、数字は省く
-// Param	: 今の L
-// Return	: 文字
+// allowed
+// Desc		: 選んでいるトラックで、この音色を使えるか。だめなら知らせる
+// Param	: 音色番号（省くと、選んでいる音色）
+// Return	: 使えるなら true
 //--------------------------------------------------------------------------------------------------
-function lengthMml(standard) {
-	return ((gLength === standard) ? '' : gLength) + (gDot ? '.' : '');
-}
-
-//--------------------------------------------------------------------------------------------------
-// caret
-// Desc		: カーソルの手前までを読んで、そこでのオクターブと L を知る
-// Param	: なし
-// Return	: PSG.parseMml の結果
-//--------------------------------------------------------------------------------------------------
-function caret() {
-	const area = gTracks[gNow].text;
-	return PSG.parseMml(area.value.slice(0, area.selectionStart), gNow);
-}
-
-//--------------------------------------------------------------------------------------------------
-// typeNote
-// Desc		: 音符を書き込む。オクターブは、1つ違いなら < >、離れていれば o で合わせる
-// Param	: 音の高さ
-// Return	: なし
-//--------------------------------------------------------------------------------------------------
-function typeNote(note) {
-	const at = caret();
-	const octave = Math.floor(note / 12) - 1;
-	const names = ['c', 'c+', 'd', 'd+', 'e', 'f', 'f+', 'g', 'g+', 'a', 'a+', 'b'];
-	const diff = octave - at.octave;
-	const move = (diff === 0) ? '' : (diff === 1) ? '>' : (diff === -1) ? '<' : 'o' + octave;
-	insert(move + names[note % 12] + lengthMml(at.length));
+function allowed(tone = gTone) {
+	const ok = (tone !== PSG.NOISE || gNow >= 4);
+	message(ok ? '' : 'ノイズは、トラック 4 と 5 だけで鳴ります');
+	return ok;
 }
 
 //--------------------------------------------------------------------------------------------------
 // press
-// Desc		: 鍵盤を押した
+// Desc		: 音を確かめる
 // Param	: 音の高さ
-//			: 楽譜に書き込むなら true
+//			: この音符の音色と強さで鳴らす（省くと、選んでいる音色）
 // Return	: なし
 //--------------------------------------------------------------------------------------------------
-async function press(note, write) {
+async function press(note, like) {
 	release();
+	const tone = like ? like.tone : gTone;
 	// ノイズが出るのは 4 と 5 だけなので、ほかのトラックを選んでいたら 4 で鳴らす
-	const no = (gTone === PSG.NOISE && gNow < 4) ? 4 : gNow;
-	const held = gPressed = { no, note };
+	const no = (tone === PSG.NOISE && gNow < 4) ? 4 : gNow;
+	const held = gPressed = { no, note, tone };
 	const key = document.querySelector('.key[data-note="' + note + '"]');
 	if (key) {
 		key.classList.add('on');
 	}
 	await ready();
 	if (gPressed === held) {
-		gPlayer.press(no, gTone, note);
+		gPlayer.press(no, tone, note, like ? like.volume : PSG.viewRoll.volume);
 	}
-	if (write) {
-		typeNote(note);
+}
+
+//--------------------------------------------------------------------------------------------------
+// select
+// Desc		: トラックを選ぶ
+// Param	: トラック番号
+// Return	: なし
+//--------------------------------------------------------------------------------------------------
+function select(no) {
+	if (no !== gNow) {
+		PSG.viewRoll.selected = [];
 	}
+	gNow = no;
+	gTracks.forEach((t, i) => t.box.classList.toggle('now', i === no));
+	showSong();
+	PSG.viewRoll.draw();
+}
+
+//--------------------------------------------------------------------------------------------------
+// convert
+// Desc		: トラックを、ロールか MML に変える
+// Param	: トラック番号
+// Return	: なし
+//--------------------------------------------------------------------------------------------------
+function convert(no) {
+	const roll = (song.tracks[no].kind === 'roll');
+	if (!roll) {
+		const lost = song.losses(no);
+		if (lost.length && !confirm('トラック ' + no + ' をロールに変えます。\n\nロールでは持てないので、次のものは消えます：\n・' + lost.join('\n・') + '\n\n変えますか？')) {
+			return;
+		}
+	}
+	song.begin();
+	if (roll) {
+		song.toMml(no);
+	}
+	else {
+		song.toRoll(no);
+	}
+	song.end();
+	select(no);
+	changed();
+	PSG.viewRoll.layout();
+}
+
+//--------------------------------------------------------------------------------------------------
+// makeTracks
+// Desc		: 6トラック分の欄を作る。ロールでは見出しだけ、MML では文字の欄も出す
+// Param	: なし
+// Return	: なし
+//--------------------------------------------------------------------------------------------------
+function makeTracks() {
+	for (let i = 0; i < PSG.NUM_TRACKS; i++) {
+		const box = document.createElement('div');
+		box.className = 'track';
+		box.style.setProperty('--color', COLORS[i]);
+		box.innerHTML = '<div class="side"><span class="lamp"></span><b>' + i + '</b> <span class="chip"></span>'
+			+ '<span class="length dim"></span><label><input type="checkbox" checked> 鳴らす</label></div>'
+			+ '<div class="body"><div class="under"></div><textarea class="text" spellcheck="false" aria-label="トラック ' + i + '"></textarea><div class="error" hidden></div>'
+			+ '<div class="cover"><span class="cover-text">ロールで作ってあります </span><button class="edit">ロールで開く</button> <button class="convert">MML に変える</button></div></div>';
+		$('tracks').append(box);
+		const get = (name) => box.querySelector(name);
+		const t = { box, text: get('.text'), under: get('.under'), lamp: get('.lamp'), length: get('.length'), error: get('.error'), chip: get('.chip'), convert: get('.convert'), shown: undefined };
+		gTracks.push(t);
+		box.title = (i >= 4) ? 'このトラックでは、ノイズも鳴らせます' : '';
+		t.text.addEventListener('focus', () => select(i));
+		t.text.addEventListener('input', () => {
+			song.tracks[i].text = t.text.value;
+			changed();
+		});
+		t.text.addEventListener('scroll', () => { t.under.scrollTop = t.text.scrollTop; });
+		get('.side').addEventListener('click', () => select(i));
+		get('.edit').addEventListener('click', () => {
+			select(i);
+			setScreen('roll');
+		});
+		get('.convert').addEventListener('click', () => {
+			convert(i);
+			t.text.focus();
+		});
+		get('input').addEventListener('change', (e) => {
+			gPlayer.mutes[i] = !e.target.checked;
+			if (gPlayer.mutes[i] && gPlayer.channels[i].live === null) {
+				gPlayer.write(i, 4, 0);
+			}
+			drawRoll();
+		});
+	}
+}
+
+//--------------------------------------------------------------------------------------------------
+// bindSong
+// Desc		: ロールの上の、曲と音符の設定
+// Param	: なし
+// Return	: なし
+//--------------------------------------------------------------------------------------------------
+function bindSong() {
+	const roll = PSG.viewRoll;
+	const number = (id, min, max, done) => $(id).addEventListener('change', (e) => {
+		const n = Math.max(min(), Math.min(max, Math.round(Number(e.target.value)) || 0));
+		song.begin();
+		done(n);
+		song.end();
+		e.target.value = n;
+		changed();
+		roll.layout();
+	});
+	// 小節は、置いてある音符が切れないところまでしか減らせない
+	const used = () => Math.max(song.barSteps(), ...song.tracks.flatMap((t) => t.notes.map((n) => n.step + n.len)));
+	number('tempo', () => 30, 300, (n) => { song.tempo = n; });
+	number('main', () => 0, 15, (n) => { song.main = n; });
+	number('bars', () => Math.ceil(used() / song.barSteps()), PSG.MAX_BARS, (n) => { song.bars = n; });
+	number('beats', () => 1, 16, (n) => {
+		const total = song.total();
+		song.beats = n;
+		song.bars = Math.min(PSG.MAX_BARS, Math.ceil(total / song.barSteps()));
+	});
+	$('loop').addEventListener('change', (e) => {
+		song.begin();
+		song.loop = e.target.checked;
+		song.end();
+		changed();
+	});
+	$('grid').addEventListener('change', (e) => {
+		roll.grid = roll.length = Number(e.target.value);
+		e.target.blur();
+		roll.draw();
+	});
+	$('volume').addEventListener('input', (e) => {
+		roll.volume = Number(e.target.value);
+		$('volume-value').textContent = roll.volume;
+	});
+	$('volume').addEventListener('change', (e) => {
+		roll.apply({ volume: roll.volume });
+		e.target.blur();
+	});
+	$('quant').addEventListener('change', (e) => {
+		roll.quant = Number(e.target.value);
+		roll.apply({ quant: roll.quant });
+		e.target.blur();
+	});
+	$('roll-convert').addEventListener('click', () => convert(gNow));
+	$('roll-open-mml').addEventListener('click', () => {
+		setScreen('mml');
+		gTracks[gNow].text.focus();
+	});
+	$('to-roll').addEventListener('click', () => setScreen('roll'));
+	$('to-mml').addEventListener('click', () => setScreen('mml'));
+
+	roll.open({
+		track: () => gNow,
+		tone: () => gTone,
+		color: (no) => COLORS[no],
+		press, release, play, allowed, message,
+		position: () => gPlayer.playing ? gPlayer.step % song.steps() : null,
+		// 鍵盤に色を付ける音。{ 音の高さ → 色 }
+		sounding: () => new Map(gPlayer.channels.flatMap((ch, i) => (ch.live !== null) ? [[ch.live, COLORS[i]]] : (ch.now && !gPlayer.mutes[i]) ? [[ch.now.value, COLORS[i]]] : [])),
+		// 取り消しでは、曲の長さや、トラックの種類が変わることもある
+		edited: (whole) => {
+			changed();
+			if (whole) {
+				roll.layout();
+			}
+		},
+		// 音符を選んだら、その強さと切り方を上に出す。次に置く音符も同じになる
+		picked: (note) => {
+			if (note) {
+				roll.volume = note.volume;
+				roll.quant = note.quant;
+				$('volume').value = note.volume;
+				$('volume-value').textContent = note.volume;
+				$('quant').value = note.quant;
+				gTone = note.tone;
+				drawTones();
+			}
+		},
+	});
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -232,62 +456,20 @@ function release() {
 }
 
 //--------------------------------------------------------------------------------------------------
-// select
-// Desc		: トラックを選ぶ
-// Param	: トラック番号
-// Return	: なし
-//--------------------------------------------------------------------------------------------------
-function select(no) {
-	gNow = no;
-	gTracks.forEach((t, i) => t.box.classList.toggle('now', i === no));
-}
-
-//--------------------------------------------------------------------------------------------------
-// makeTracks
-// Desc		: 6トラック分の欄を作る
-// Param	: なし
-// Return	: なし
-//--------------------------------------------------------------------------------------------------
-function makeTracks() {
-	for (let i = 0; i < PSG.NUM_TRACKS; i++) {
-		const box = document.createElement('div');
-		box.className = 'track';
-		box.style.setProperty('--color', COLORS[i]);
-		box.innerHTML = '<div class="side"><span class="lamp"></span><b>' + i + '</b>' + ((i >= 4) ? ' <span class="dim">ノイズ可</span>' : '')
-			+ '<label><input type="checkbox" checked> 鳴らす</label><span class="length dim"></span></div>'
-			+ '<div class="body"><div class="under"></div><textarea class="text" spellcheck="false" aria-label="トラック ' + i + '"></textarea><div class="error" hidden></div></div>';
-		$('tracks').append(box);
-		const get = (name) => box.querySelector(name);
-		const t = { box, text: get('.text'), under: get('.under'), lamp: get('.lamp'), length: get('.length'), error: get('.error'), parsed: null, shown: undefined };
-		gTracks.push(t);
-		t.text.addEventListener('focus', () => select(i));
-		t.text.addEventListener('input', () => { compile(i); changed(); });
-		t.text.addEventListener('scroll', () => { t.under.scrollTop = t.text.scrollTop; });
-		get('.side').addEventListener('click', () => select(i));
-		get('input').addEventListener('change', (e) => {
-			gPlayer.mutes[i] = !e.target.checked;
-			if (gPlayer.mutes[i] && gPlayer.channels[i].live === null) {
-				gPlayer.write(i, 4, 0);
-			}
-			drawRoll();
-		});
-	}
-}
-
-//--------------------------------------------------------------------------------------------------
 // drawUnder
 // Desc		: 鳴っている音符に色を付け、間違いに波線を引く
 // Param	: トラック
 //			: 鳴っている音符（なければ null）
+//			: 読んだ結果
 // Return	: なし
 //--------------------------------------------------------------------------------------------------
-function drawUnder(t, now) {
+function drawUnder(t, now, parsed) {
 	if (t.shown === now) {
 		return;
 	}
 	t.shown = now;
 	const text = t.text.value;
-	const spots = t.parsed.errors.map((e) => ({ pos: e.pos, end: e.end, tag: 'u' }));
+	const spots = parsed.errors.map((e) => ({ pos: e.pos, end: e.end, tag: 'u' }));
 	if (now) {
 		spots.push({ pos: now.pos, end: now.end, tag: 'mark' });
 	}
@@ -322,8 +504,8 @@ function drawRoll() {
 		cv.height = height;
 	}
 	const g = cv.getContext('2d');
-	const total = songSteps();
-	const notes = gTracks.flatMap((t) => t.parsed.events.filter((e) => e.type === 'on').map((e) => e.value));
+	const total = song.steps();
+	const notes = song.tracks.flatMap((t) => t.parsed.events.filter((e) => e.type === 'on').map((e) => e.value));
 	const low = Math.min(...notes, 48) - 2;
 	const high = Math.max(...notes, 72) + 2;
 	const thick = Math.max(2 * devicePixelRatio, height / (high - low));
@@ -332,7 +514,7 @@ function drawRoll() {
 		g.fillStyle = (beat % 4 === 0) ? '#333b62' : '#242a46';
 		g.fillRect(Math.round(beat * PSG.QUARTER / total * width), 0, 1, height);
 	}
-	gTracks.forEach((t, no) => {
+	song.tracks.forEach((t, no) => {
 		g.fillStyle = COLORS[no];
 		g.globalAlpha = gPlayer.mutes[no] ? 0.2 : 0.85;
 		// くり返すトラックは、曲の終わりまで並べる
@@ -432,7 +614,7 @@ function makeTones() {
 		b.addEventListener('pointerdown', () => {
 			gTone = i;
 			drawTones();
-			press(60, false);
+			press(60);
 		});
 		b.addEventListener('click', () => {
 			gTone = i;
@@ -451,7 +633,7 @@ function makeTones() {
 function waveEdited() {
 	gPlayer.refresh(gTone);
 	if (gPressed) {
-		gPlayer.press(gPressed.no, gTone, gPressed.note);
+		gPlayer.press(gPressed.no, gTone, gPressed.note, PSG.viewRoll.volume);
 	}
 	drawTones();
 	changed();
@@ -482,7 +664,7 @@ function bindWave() {
 		waveEdited();
 	};
 	cv.addEventListener('pointerdown', (e) => {
-		press(60, false);
+		press(60);
 		if (gTone < PSG.FIRST_OWN) {
 			return;
 		}
@@ -536,54 +718,15 @@ function makePiano() {
 	piano.addEventListener('pointerdown', (e) => {
 		if (e.target.dataset.note) {
 			e.preventDefault();
-			press(Number(e.target.dataset.note), $('typing').checked);
+			press(Number(e.target.dataset.note));
 		}
 	});
-	// 押したまま動かすと、つるつる弾ける。書き込むのは、最初に押した音だけ
+	// 押したまま動かすと、つるつる弾ける
 	piano.addEventListener('pointerover', (e) => {
 		if (gPressed && (e.buttons & 1) && e.target.dataset.note) {
-			press(Number(e.target.dataset.note), false);
+			press(Number(e.target.dataset.note));
 		}
 	});
-}
-
-//--------------------------------------------------------------------------------------------------
-// makeLengths
-// Desc		: 音符の長さのボタンを作る
-// Param	: なし
-// Return	: なし
-//--------------------------------------------------------------------------------------------------
-function makeLengths() {
-	const names = { 1: '全', 2: '2分', 4: '4分', 8: '8分', 16: '16分', 32: '32分' };
-	for (const n of Object.keys(names)) {
-		const b = document.createElement('button');
-		b.textContent = names[n];
-		b.classList.toggle('on', Number(n) === gLength);
-		b.addEventListener('click', () => {
-			gLength = Number(n);
-			$('lengths').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
-		});
-		$('lengths').append(b, ' ');
-	}
-}
-
-//--------------------------------------------------------------------------------------------------
-// backspace
-// Desc		: カーソルの手前の、音符や命令を1つ消す
-// Param	: なし
-// Return	: なし
-//--------------------------------------------------------------------------------------------------
-function backspace() {
-	const area = gTracks[gNow].text;
-	const before = area.value.slice(0, area.selectionStart);
-	const one = before.match(/([<>]|o\d+)*([a-g][+#-]*|r)\d*\.*\s*$/i) || before.match(/[a-zA-Z@]\d+(,\d+)?\s*$/) || before.match(/[\s\S]$/);
-	if (one) {
-		area.focus({ preventScroll: true });
-		area.setSelectionRange(before.length - one[0].length, before.length);
-		if (!document.execCommand('delete')) {
-			insert('');
-		}
-	}
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -602,14 +745,26 @@ function bindKeys() {
 			toggle();
 			return;
 		}
-		if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || $('manual').open || /^(TEXTAREA|SELECT)$/.test(e.target.tagName)) {
+		if (e.key === 'F5' || e.key === 'F6') {
+			e.preventDefault();
+			setScreen((e.key === 'F5') ? 'roll' : 'mml');
+			return;
+		}
+		if (e.altKey || $('manual').open || e.target.matches('textarea, select, input[type="number"], input[type="range"]')) {
+			return;
+		}
+		if (gScreen === 'roll' && PSG.viewRoll.key(e)) {
+			e.preventDefault();
+			return;
+		}
+		if (e.ctrlKey || e.metaKey || e.repeat) {
 			return;
 		}
 		const at = codes.indexOf(e.code);
 		if (at >= 0) {
 			e.preventDefault();
 			down = e.code;
-			press(60 + at, false);
+			press(60 + at);
 		}
 	});
 	window.addEventListener('keyup', (e) => {
@@ -631,11 +786,11 @@ function bindButtons() {
 	$('top').addEventListener('click', () => play(0));
 	$('roll').addEventListener('click', (e) => {
 		const r = e.target.getBoundingClientRect();
-		play(Math.floor((e.clientX - r.left) / r.width * songSteps()));
+		play(Math.floor((e.clientX - r.left) / r.width * song.steps()));
 	});
 	$('new').addEventListener('click', () => {
-		if (gTracks.every((t) => t.text.value.trim() === '') || confirm('今の曲を消して、まっさらにしますか？')) {
-			setSong('0 t120 @0 v27 q7 l4\n');
+		if (song.tracks.every((t) => t.text.trim() === '' && t.notes.length === 0) || confirm('今の曲を消して、まっさらにしますか？')) {
+			setSong(';@roll 0,1,2,3,4,5\n;@song beats=4 bars=8\n');
 		}
 	});
 	$('open').addEventListener('click', () => $('file').click());
@@ -656,7 +811,7 @@ function bindButtons() {
 	});
 	$('save').addEventListener('click', () => {
 		const a = document.createElement('a');
-		a.href = URL.createObjectURL(new Blob([PSG.writeFile(gTracks.map((t) => t.text.value))], { type: 'text/plain' }));
+		a.href = URL.createObjectURL(new Blob([song.save()], { type: 'text/plain' }));
 		a.download = 'song.mml';
 		a.click();
 		setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -671,17 +826,24 @@ function bindButtons() {
 	});
 	$('help').addEventListener('click', () => $('manual').showModal());
 	$('manual-close').addEventListener('click', () => $('manual').close());
-	$('put-tone').addEventListener('click', () => insert('@' + gTone + ' '));
-	$('dot').addEventListener('click', () => {
-		gDot = !gDot;
-		$('dot').classList.toggle('on', gDot);
+	$('put-tone').addEventListener('click', () => {
+		if (gScreen === 'mml') {
+			insert('@' + gTone + ' ');
+		}
+		else if (PSG.viewRoll.selected.length === 0) {
+			message('先に、音符を選んでください');
+		}
+		else if (allowed()) {
+			PSG.viewRoll.apply({ tone: gTone });
+		}
 	});
-	$('rest').addEventListener('click', () => insert('r' + lengthMml(caret().length)));
-	$('back').addEventListener('click', backspace);
 	window.addEventListener('pointerup', release);
 	window.addEventListener('pointercancel', release);
 	window.addEventListener('blur', release);
-	window.addEventListener('resize', drawRoll);
+	window.addEventListener('resize', () => {
+		drawRoll();
+		PSG.viewRoll.layout();
+	});
 }
 
 //--------------------------------------------------------------------------------------------------
@@ -718,14 +880,21 @@ function frame() {
 		$('play').classList.toggle('on', gPlayer.playing);
 		$('play').firstChild.textContent = gPlayer.playing ? '■ 止める ' : '▶ 再生 ';
 		drawRoll();
+		PSG.viewRoll.draw();
 	}
 	if (gPlayer.playing) {
 		drawRoll();
+		if (gScreen === 'roll') {
+			PSG.viewRoll.follow(gPlayer.step % song.steps());
+			PSG.viewRoll.draw();
+		}
 	}
 	gTracks.forEach((t, i) => {
 		const ch = gPlayer.channels[i];
 		t.lamp.classList.toggle('on', ch.live !== null || (ch.now !== null && !gPlayer.mutes[i]));
-		drawUnder(t, ch.now);
+		if (song.tracks[i].kind === 'mml') {
+			drawUnder(t, ch.now, song.tracks[i].parsed);
+		}
 	});
 	drawScope();
 	requestAnimationFrame(frame);
@@ -741,12 +910,11 @@ async function start() {
 	gPlayer = new PSG.Player(await PSG.openCore());
 	makeTracks();
 	makeTones();
-	makeLengths();
 	makePiano();
 	bindWave();
 	bindKeys();
 	bindButtons();
-	select(0);
+	bindSong();
 	let song = null;
 	try {
 		song = localStorage.getItem(KEEP);

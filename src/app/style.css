@@ -13,13 +13,16 @@
 [hidden] { display: none !important; }
 body {
 	margin: 0;
-	min-width: 1060px;
+	min-width: 1180px;
 	background: var(--back);
 	color: var(--text);
 	font: 13px/1.5 "Yu Gothic UI", "Meiryo", "Hiragino Sans", "Noto Sans CJK JP", sans-serif;
 	user-select: none;
 }
 header, main { display: flex; gap: 12px; padding: 8px 12px; }
+body { display: flex; flex-direction: column; height: 100vh; min-height: 700px; }
+body[data-screen="roll"] .mml-only, body[data-screen="mml"] .roll-only { display: none; }
+main { flex: 1; min-height: 0; }
 header { align-items: center; gap: 6px; border-bottom: 2px solid var(--gold); }
 footer { padding: 0 12px 12px; }
 h1 { margin: 0 14px 0 0; font: italic 700 22px/1 Georgia, serif; letter-spacing: 0.08em; color: var(--gold); }
@@ -28,6 +31,7 @@ h2 { margin: 0 0 8px; font-size: 16px; color: var(--gold); }
 .space { width: 16px; }
 .dim { color: var(--dim); }
 button, select {
+	white-space: nowrap;
 	padding: 3px 9px;
 	border: 1px solid var(--line);
 	border-radius: 4px;
@@ -42,18 +46,45 @@ button.on { background: var(--gold); border-color: var(--gold); color: #1b1605; 
 kbd { padding: 0 4px; border: 1px solid currentColor; border-radius: 3px; font: 11px/1.4 Consolas, monospace; opacity: 0.65; }
 input[type="checkbox"] { vertical-align: -2px; accent-color: var(--gold); }
 canvas { display: block; }
+header label { white-space: nowrap; }
+#sample { width: 130px; }
 #play { min-width: 148px; }
+input[type="number"] { width: 58px; padding: 3px 4px; border: 1px solid var(--line); border-radius: 4px; background: var(--raise); color: var(--text); font: inherit; }
+input[type="range"] { width: 84px; vertical-align: middle; accent-color: var(--gold); }
+input:disabled { opacity: 0.45; }
+#settings { gap: 12px; margin-bottom: 6px; }
+#zoom-out { margin-right: -8px; }
+#note-tools { gap: 10px; margin-bottom: 6px; }
+#volume-value { display: inline-block; width: 18px; }
+
+/* ロール：左に見出しだけ、右にマス目。MML：見出しと文字の欄を、縦に6つ */
+#work { display: flex; flex: 1; min-height: 0; }
+#tracks { flex: 1; min-width: 0; overflow-y: auto; }
+body[data-screen="roll"] #tracks { flex: none; width: 112px; margin-right: 8px; }
+body[data-screen="roll"] .body { display: none; }
+#roll-frame { position: relative; flex: 1; min-width: 0; border: 1px solid var(--line); background: var(--panel); }
+#roll-box { position: absolute; inset: 0; overflow: scroll; }
+#roll-view { position: sticky; top: 0; left: 0; touch-action: none; }
+#roll-cover { position: absolute; left: 70px; top: 32px; padding: 8px 12px; border: 1px solid var(--gold); border-radius: 6px; background: var(--panel); }
+#hint { min-height: 24px; padding-top: 4px; color: var(--dim); font-size: 12px; }
+#hint.warn { color: var(--bad); }
+.cover { display: none; padding: 16px 12px; color: var(--dim); }
+.track.roll .cover { display: block; }
+.track.roll .text, .track.roll .under { display: none; }
+.chip { padding: 0 4px; border: 1px solid var(--line); border-radius: 3px; font-size: 10px; color: var(--dim); }
 #scope { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; }
 .bar { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; min-height: 30px; }
 .bar b { margin-right: 4px; color: var(--gold); }
 
-#song { flex: 1; min-width: 0; }
-#roll { width: 100%; height: 120px; margin-bottom: 8px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; }
+#song { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+#roll { width: 100%; height: 84px; flex: none; margin-bottom: 6px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; }
 .track { display: flex; margin-bottom: 5px; border: 1px solid var(--line); border-left: 5px solid var(--color); background: var(--panel); }
 .track.now { border-top-color: var(--gold); border-right-color: var(--gold); border-bottom-color: var(--gold); }
-.side { width: 104px; padding: 3px 8px; font-size: 12px; cursor: pointer; }
+.side { width: 104px; flex: none; padding: 3px 8px; font-size: 12px; cursor: pointer; }
 .side b { font-size: 15px; color: var(--color); }
-.side label { display: block; }
+.side label { display: table; }
+.length { display: block; }
+.track.empty .cover-text, .track.empty .edit { display: none; }
 .lamp { float: right; width: 10px; height: 10px; margin-top: 6px; border-radius: 50%; background: var(--raise); }
 .lamp.on { background: var(--color); }
 .body { position: relative; flex: 1; min-width: 0; }
