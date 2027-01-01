@@ -1,0 +1,12 @@
+{
+  "name": "huz-mml",
+  "productName": "MML",
+  "version": "0.1.0",
+  "description": "PSG music editor for the HuC6230 (Huz Project)",
+  "license": "GPL-3.0-or-later",
+  "private": true,
+  "scripts": {
+    "html": "node tools/make_html.js",
+    "core": "sh tools/make_core.sh"
+  }
+}

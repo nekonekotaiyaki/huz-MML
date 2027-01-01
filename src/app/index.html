@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>MML</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+	<h1>MML</h1>
+	<button id="play">▶ 再生 <kbd>Ctrl+Enter</kbd></button>
+	<button id="top">最初から</button>
+	<span class="space"></span>
+	<button id="new">新規</button>
+	<button id="open">開く</button>
+	<button id="save">保存</button>
+	<label>見本 <select id="sample"></select></label>
+	<span class="gap"></span>
+	<canvas id="scope" width="220" height="40" title="いま出ている音の形"></canvas>
+	<button id="help">書き方</button>
+	<input id="file" type="file" accept=".mml,.txt" hidden>
+</header>
+<main>
+	<section id="song">
+		<canvas id="roll" title="クリックしたところから鳴らす"></canvas>
+		<div id="tracks"></div>
+	</section>
+	<aside>
+		<div class="bar"><b>音色</b><span id="tone-name"></span><span class="gap"></span><button id="put-tone" title="選んでいるトラックの、カーソルの位置に音色の番号を入れる">トラックに入れる</button></div>
+		<div id="tones"></div>
+		<canvas id="wave" width="320" height="256"></canvas>
+		<div class="bar" id="wave-tools">
+			<span class="dim">ここから描く</span>
+			<button data-shape="0">矩形</button><button data-shape="3">三角</button><button data-shape="4">のこ</button><button data-shape="5">正弦</button>
+			<button id="smooth">なめらかに</button>
+		</div>
+		<p id="wave-note" class="dim"></p>
+	</aside>
+</main>
+<footer>
+	<div class="bar">
+		<b>鍵盤</b>
+		<span id="lengths"></span>
+		<button id="dot" title="1.5倍の長さ">付点</button>
+		<button id="rest">休符</button>
+		<button id="back">1つ消す</button>
+		<label><input id="typing" type="checkbox" checked> 弾いた音をトラックに書き込む</label>
+		<span class="gap"></span>
+		<span class="dim">パソコンのキーでも弾けます（Z X C V … ／ Q W E R …）</span>
+	</div>
+	<div id="piano"></div>
+</footer>
+<dialog id="manual">
+	<h2>MML の書き方</h2>
+	<table>
+		<tr><th>c d e f g a b</th><td>ドレミファソラシ。うしろに <code>+</code> で半音上、<code>-</code> で半音下</td></tr>
+		<tr><th>c4　c8　c4.</th><td>数字は長さ。4 が四分音符、8 が八分音符。点を付けると1.5倍</td></tr>
+		<tr><th>r4</th><td>休符</td></tr>
+		<tr><th>o4　&lt;　&gt;</th><td>オクターブ（1～8）。<code>&lt;</code> で1つ下、<code>&gt;</code> で1つ上</td></tr>
+		<tr><th>l8</th><td>長さを省いたときの長さ。最初は 4</td></tr>
+		<tr><th>@3</th><td>音色（0～15）。右の番号</td></tr>
+		<tr><th>v20</th><td>小さい v は、このトラックの音量（0～31）</td></tr>
+		<tr><th>V12</th><td>大きい V は、全体の音量（0～15）</td></tr>
+		<tr><th>t120</th><td>テンポ（30～300）。全トラックに効く</td></tr>
+		<tr><th>q7</th><td>音を切る割合（1～8）。8 だと次の音までつながる。同じ音を続けて打つときは 7 以下に</td></tr>
+		<tr><th>z</th><td>先頭に戻って、くり返す</td></tr>
+		<tr><th>y7,140</th><td>音源のレジスタに直接書く</td></tr>
+		<tr><th>;</th><td>ここから行の終わりまで、メモ</td></tr>
+	</table>
+	<p>GMAKER PLUS の MMC と同じ書き方です。MMC が読める範囲だけで作ってあります。</p>
+	<button id="manual-close">閉じる</button>
+</dialog>
+<script src="js/psg.js"></script>
+<script src="js/wave.js"></script>
+<script src="js/mml.js"></script>
+<script src="js/core.js"></script>
+<script src="js/player.js"></script>
+<script src="js/sample.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
