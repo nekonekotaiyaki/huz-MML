@@ -139,9 +139,13 @@ function encodeTrack(track, unit, tones) {
 function encode(tracks) {
 	const events = tracks.flatMap((t) => t.events);
 	const tempos = events.filter((e) => e.type === 'tempo').map((e) => e.value);
-	const unit = findUnit(tracks, [120, ...tempos]);
+	const begin = events.find((e) => e.type === 'tempo' && e.step === 0);
+	const start = begin ? begin.value : 120;
+	const unit = findUnit(tracks, [start, ...tempos]);
 	const tones = [...new Set(events.filter((e) => e.type === 'tone' && e.value !== PSG.NOISE).map((e) => e.value))].sort((a, b) => a - b);
-	const first = period(120, unit);
+	const first = period(start, unit);
+	// 音の入っているトラックの印。効果音では、このトラックだけを、曲から借りる
+	const used = tracks.reduce((bits, t, i) => bits | (t.events.some((e) => e.type === 'on') ? 1 << i : 0), 0);
 
 	const body = [];
 	const offsets = [];
@@ -162,10 +166,9 @@ function encode(tracks) {
 	streams.forEach((data) => data.forEach((n) => body.push(n)));
 
 	const bytes = new Uint8Array(HEAD + size);
-	bytes.set([TYPE, 0, size & 0xff, size >> 8, tracks.length, 0, tones.length, 0, first & 0xff, first >> 8]);
+	bytes.set([TYPE, 0, size & 0xff, size >> 8, tracks.length, 0, tones.length, 0, first & 0xff, first >> 8, used]);
 	bytes.set(body, HEAD);
-	const begin = events.find((e) => e.type === 'tempo' && e.step === 0);
-	return { bytes, rate: TIMER_CLOCK / period(begin ? begin.value : 120, unit) };
+	return { bytes, rate: TIMER_CLOCK / first };
 }
 
 return encode;
