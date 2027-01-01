@@ -776,6 +776,45 @@ function bindKeys() {
 }
 
 //--------------------------------------------------------------------------------------------------
+// download
+// Desc		: ファイルとして渡す
+// Param	: 名前
+//			: 中身
+// Return	: なし
+//--------------------------------------------------------------------------------------------------
+function download(name, data) {
+	const a = document.createElement('a');
+	a.href = URL.createObjectURL(new Blob([data], { type: 'application/octet-stream' }));
+	a.download = name;
+	a.click();
+	setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+//--------------------------------------------------------------------------------------------------
+// writeGame
+// Desc		: ゲーム用の .psg に書く。鳴らせないものは、書く前に知らせる
+// Param	: なし
+// Return	: なし
+//--------------------------------------------------------------------------------------------------
+function writeGame() {
+	const wrong = song.tracks.findIndex((t) => t.parsed.errors.length);
+	if (wrong >= 0) {
+		alert('トラック ' + wrong + ' に読めないところがあるので、書けません。\n\n' + song.tracks[wrong].parsed.errors[0].message);
+		return;
+	}
+	if (song.tracks.every((t) => t.parsed.steps === 0)) {
+		alert('まだ、音が1つもありません。');
+		return;
+	}
+	const made = PSG.encode(song.tracks.map((t) => t.parsed));
+	if (made === null) {
+		alert('曲が長すぎて、64KB に入りません。');
+		return;
+	}
+	download('song.psg', made.bytes);
+}
+
+//--------------------------------------------------------------------------------------------------
 // bindButtons
 // Desc		: 上と下のボタン
 // Param	: なし
@@ -809,13 +848,8 @@ function bindButtons() {
 			setSong(new TextDecoder('shift_jis').decode(bytes));
 		}
 	});
-	$('save').addEventListener('click', () => {
-		const a = document.createElement('a');
-		a.href = URL.createObjectURL(new Blob([song.save()], { type: 'text/plain' }));
-		a.download = 'song.mml';
-		a.click();
-		setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-	});
+	$('save').addEventListener('click', () => download('song.mml', song.save()));
+	$('game').addEventListener('click', writeGame);
 	$('sample').append(new Option('選ぶ…', ''), ...Object.keys(PSG.samples).map((name) => new Option(name, name)));
 	$('sample').addEventListener('change', (e) => {
 		const name = e.target.value;
